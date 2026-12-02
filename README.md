@@ -4,6 +4,8 @@ Optional GVL contention monitoring for Sidekiq using Ratomic.
 
 ## Installation
 
+Requires Ruby `>= 4.0.0`, Sidekiq `>= 7.0`, and Ratomic `>= 0.4.3`.
+
 ```bash
 bundle add sidekiq-ratomic
 ```

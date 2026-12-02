@@ -10,14 +10,14 @@ Gem::Specification.new do |spec|
 
   spec.summary = "Optional GVL contention monitoring for Sidekiq using Ratomic"
   spec.description =
-    "Collects low-overhead Sidekiq job metrics with Ratomic and reports " \
+    "Collects Sidekiq job metrics with Ratomic and reports " \
     "sustained GVL contention through an injectable timing probe."
   spec.homepage = "https://github.com/kanutocd/sidekiq-ratomic"
   spec.license = "MIT"
   spec.required_ruby_version = ">= 4.0.0"
   spec.metadata["allowed_push_host"] = "https://rubygems.org"
   spec.metadata["homepage_uri"] = spec.homepage
-  spec.metadata["source_code_uri"] = "https://github.com/kanutocd/sidekiq-ratomic"
+  spec.metadata["source_code_uri"] = "https://github.com/kanutocd/sidekiq-ratomic/tree/main"
   spec.metadata["changelog_uri"] = "https://github.com/kanutocd/sidekiq-ratomic/blob/main/CHANGELOG.md"
 
   # Uncomment the line below to require MFA for gem pushes.
