@@ -5,6 +5,7 @@ require "sidekiq"
 require_relative "ratomic/version"
 require_relative "ratomic/stats"
 require_relative "ratomic/probe"
+require_relative "ratomic/adapters"
 require_relative "ratomic/middleware"
 require_relative "ratomic/monitor"
 
@@ -17,7 +18,7 @@ module Sidekiq
       # rubocop:disable Metrics/MethodLength, Metrics/ParameterLists
       def install!(config, probe:, interval: 10, threshold: 0.30,
                    consecutive_windows: 3, sample_rate: 0.01,
-                   stats: Stats.new, logger: nil, &on_contention)
+                   stats: Stats.new, logger: nil, random: Random, &on_contention)
         raise ArgumentError, "probe must respond to #snapshot" unless probe.respond_to?(:snapshot)
         raise ArgumentError, "config must respond to #server_middleware" unless config.respond_to?(:server_middleware)
         raise ArgumentError, "config must respond to #on" unless config.respond_to?(:on)
@@ -34,7 +35,7 @@ module Sidekiq
         )
 
         config.server_middleware do |chain|
-          chain.add Middleware, stats: stats, sample_rate: sample_rate
+          chain.add Middleware, stats: stats, sample_rate: sample_rate, random: random
         end
 
         config.on(:startup) { monitor.start }

@@ -11,6 +11,7 @@ options = {
   threshold: 0.5,
   consecutive_windows: 2,
   sample_rate: 1.0,
+  provider: "synthetic",
   queue: "default",
   worker: "EvidenceJob"
 }
@@ -31,6 +32,9 @@ OptionParser.new do |parser|
     options[:consecutive_windows] = value
   end
   parser.on("--sample-rate RATIO", Float, "Job wall-time sampling rate") { |value| options[:sample_rate] = value }
+  parser.on("--provider NAME", %w[synthetic gvltools], "Measurement provider (default: synthetic)") do |value|
+    options[:provider] = value
+  end
   parser.on("--queue NAME", "Queue name for the middleware sample") { |value| options[:queue] = value }
   parser.on("--worker NAME", "Worker class name for the middleware sample") { |value| options[:worker] = value }
   parser.on("-h", "--help", "Show this help") do
@@ -41,25 +45,33 @@ end.parse!
 
 raise ArgumentError, "--wait-deltas must contain at least one value" if options[:wait_deltas].empty?
 
-wait_seconds = [0.0]
-options[:wait_deltas].each { |delta| wait_seconds << wait_seconds.last + delta }
+if options[:provider] == "gvltools"
+  require "gvltools"
+  GVLTools::GlobalTimer.enable if GVLTools::GlobalTimer.respond_to?(:enable)
+  GVLTools::WaitingThreads.enable if GVLTools::WaitingThreads.respond_to?(:enable)
+  probe = ::Sidekiq::Ratomic::GvlToolsProbe.new
+else
+  wait_seconds = [0.0]
+  options[:wait_deltas].each { |delta| wait_seconds << wait_seconds.last + delta }
 
-# Deterministic probe used to demonstrate the monitor calculations.
-class MonitoringDemoProbe < ::Sidekiq::Ratomic::Probe
-  def initialize(wait_seconds, threads)
-    super()
-    @wait_seconds = wait_seconds.dup
-    @threads = threads
+  # Deterministic probe used to demonstrate the monitor calculations.
+  class MonitoringDemoProbe < ::Sidekiq::Ratomic::Probe
+    def initialize(wait_seconds, threads)
+      super()
+      @wait_seconds = wait_seconds.dup
+      @threads = threads
+    end
+
+    def snapshot
+      wait_seconds = @wait_seconds.shift || @wait_seconds.last
+      Snapshot.new(wait_seconds: wait_seconds, threads: @threads)
+    end
   end
 
-  def snapshot
-    wait_seconds = @wait_seconds.shift
-    Snapshot.new(wait_seconds: wait_seconds, threads: @threads)
-  end
+  probe = MonitoringDemoProbe.new(wait_seconds, options[:threads])
 end
 
 stats = ::Sidekiq::Ratomic::Stats.new
-probe = MonitoringDemoProbe.new(wait_seconds, options[:threads])
 reports = []
 config = ::Sidekiq::Config.new
 monitor = ::Sidekiq::Ratomic.install!(
@@ -78,8 +90,21 @@ result = config.server_middleware.invoke(
   options[:queue]
 ) { :completed }
 
-snapshots = wait_seconds.map { probe.snapshot }
-snapshots.each_cons(2) { |previous, current| monitor.sample(previous, current) }
+if options[:provider] == "gvltools"
+  previous = probe.snapshot
+  workers = options[:threads].times.map do
+    Thread.new do
+      3.times do
+        20_000.times { Integer.sqrt(123_456) }
+      end
+    end
+  end
+  workers.each(&:join)
+  monitor.sample(previous, probe.snapshot)
+else
+  snapshots = wait_seconds.map { probe.snapshot }
+  snapshots.each_cons(2) { |previous, current| monitor.sample(previous, current) }
+end
 
 puts JSON.pretty_generate(
   settings: options,
