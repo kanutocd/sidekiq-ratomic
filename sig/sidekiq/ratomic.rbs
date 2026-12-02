@@ -1,6 +1,42 @@
 module Sidekiq
   module Ratomic
     VERSION: String
-    # See the writing guide of rbs: https://github.com/ruby/rbs#guides
+
+    class Error < StandardError
+    end
+
+    class Stats
+      def initialize: () -> void
+      def increment: (String key, ?Integer by) -> Integer
+      def decrement: (String key, ?Integer by) -> Integer
+      def set: (String key, Numeric value) -> Numeric
+      def get: (String key) -> Numeric?
+      def snapshot: () -> Hash[String, Numeric?]
+    end
+
+    class Probe
+      class Snapshot
+        attr_accessor wait_seconds: Float
+        attr_accessor threads: Integer
+      end
+
+      def snapshot: () -> Snapshot
+      def contention: (Snapshot previous, Snapshot current, Numeric interval) -> Float
+    end
+
+    class Middleware
+      def initialize: (stats: Stats, ?sample_rate: Float) -> void
+      def call: (untyped worker, Hash[String, untyped] job, String queue) { () -> untyped } -> untyped
+    end
+
+    class Monitor
+      attr_reader history: Array[Float]
+      def initialize: (stats: Stats, probe: Probe, interval: Numeric, threshold: Float, consecutive_windows: Integer, ?logger: untyped) { (Hash[Symbol, untyped]) -> void } -> void
+      def start: () -> self
+      def stop: () -> self
+      def sample: (Probe::Snapshot previous, Probe::Snapshot current) -> Float
+    end
+
+    def self.install!: (untyped config, probe: Probe, ?interval: Numeric, ?threshold: Float, ?consecutive_windows: Integer, ?sample_rate: Float, ?stats: Stats, ?logger: untyped) { (Hash[Symbol, untyped]) -> void } -> Monitor
   end
 end
