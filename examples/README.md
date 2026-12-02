@@ -4,6 +4,42 @@ This example runs a real Sidekiq server with the Ratomic middleware and a
 Redis-backed queue. Redis is provided by Docker Compose using
 `redis:8-alpine`.
 
+This is a monitoring smoke test only. `sidekiq-ratomic` does not implement
+automatic concurrency tuning or Sidekiq's central "Autotune" goal.
+
+To see deterministic evidence for the monitor and middleware behavior without
+Redis, run:
+
+```bash
+bundle exec ruby -Ilib ./examples/monitoring_demo.rb
+```
+
+The demo accepts knobs for the wait-counter deltas, competing thread count,
+sample interval, contention threshold, debounce window count, job sample rate,
+queue, and worker class. For example:
+
+```bash
+bundle exec ruby -Ilib ./examples/monitoring_demo.rb \
+  --wait-deltas 0.2,0.2,0.8,0.8 \
+  --threads 4 \
+  --interval 1 \
+  --threshold 0.1 \
+  --windows 2 \
+  --sample-rate 1.0 \
+  --queue cpu \
+  --worker CpuHeavyJob
+```
+
+Use `--help` to see all options. `--wait-deltas` values are synthetic input
+for the demo; they make the contention calculation reproducible and are not a
+replacement for a production GVL timing provider.
+
+The output demonstrates middleware registration, job execution, contention
+calculation from known wait-time counters and thread count, one callback after
+sustained contention, and Ratomic-backed job, queue, worker, and GVL metrics.
+The Redis subprocess test below separately demonstrates a real Sidekiq process
+fetching and executing a job through the installed middleware.
+
 Start Redis:
 
 ```bash
