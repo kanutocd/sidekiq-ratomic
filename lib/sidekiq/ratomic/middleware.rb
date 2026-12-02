@@ -6,7 +6,10 @@ module Sidekiq
     class Middleware
       include ::Sidekiq::ServerMiddleware if defined?(::Sidekiq::ServerMiddleware)
 
-      def initialize(stats:, sample_rate: 0.01, random: Random)
+      def initialize(options = {}, stats: nil, sample_rate: 0.01, random: Random)
+        stats ||= options.fetch(:stats)
+        sample_rate = options.fetch(:sample_rate, sample_rate)
+        random = options.fetch(:random, random)
         raise ArgumentError, "sample_rate must be between 0 and 1" unless sample_rate.between?(0.0, 1.0)
 
         @stats = stats

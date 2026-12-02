@@ -25,7 +25,7 @@ module Sidekiq
     end
 
     class Middleware
-      def initialize: (stats: Stats, ?sample_rate: Float) -> void
+      def initialize: (?Hash[Symbol, untyped] options, ?stats: Stats, ?sample_rate: Float) -> void
       def call: (untyped worker, Hash[String, untyped] job, String queue) { () -> untyped } -> untyped
     end
 
