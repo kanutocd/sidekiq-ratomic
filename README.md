@@ -2,6 +2,10 @@
 
 Optional GVL contention monitoring for Sidekiq using Ratomic.
 
+Sidekiq::Ratomic is an Ratomic-backed Sidekiq contention aggregation and
+sustained-signal layer that can consume measurements from existing GVL
+instrumentation providers.
+
 ## Installation
 
 Requires Ruby `>= 4.0.0`, Sidekiq `>= 7.0`, and Ratomic `>= 0.4.3`.
@@ -43,7 +47,9 @@ Ractor-aware probe for meaningful per-Ractor measurements.
 
 The probe is intentionally injected because GVL timing providers have different
 APIs and availability across Ruby versions. Ratomic is the aggregation and
-reporting layer, not the GVL instrumentation source.
+reporting layer, not the GVL instrumentation source. This lets the gem consume
+measurements from an existing provider without making one instrumentation
+implementation a mandatory dependency.
 
 ## Concurrent Metrics
 

@@ -10,7 +10,9 @@ Gem::Specification.new do |spec|
 
   spec.summary = "Optional GVL contention monitoring for Sidekiq using Ratomic"
   spec.description =
-    "Collects Sidekiq job metrics with Ratomic and reports " \
+    "sidekiq-ratomic is an Ratomic-backed Sidekiq contention aggregation and " \
+    "sustained-signal layer that can consume measurements from existing GVL " \
+    "instrumentation providers. It collects Sidekiq job metrics and reports " \
     "sustained GVL contention through an injectable timing probe."
   spec.homepage = "https://github.com/kanutocd/sidekiq-ratomic"
   spec.license = "MIT"

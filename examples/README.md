@@ -1,5 +1,9 @@
 # Manual Smoke Test
 
+`sidekiq-ratomic` is an Ratomic-backed Sidekiq contention aggregation and
+sustained-signal layer that can consume measurements from existing GVL
+instrumentation providers.
+
 This example runs a real Sidekiq server with the Ratomic middleware and a
 Redis-backed queue. Redis is provided by Docker Compose using
 `redis:8-alpine`.
