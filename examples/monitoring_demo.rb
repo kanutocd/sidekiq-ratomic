@@ -1,6 +1,7 @@
 # frozen_string_literal: true
 
 require "json"
+require "logger"
 require "optparse"
 require "sidekiq/ratomic"
 
@@ -11,6 +12,7 @@ options = {
   threshold: 0.5,
   consecutive_windows: 2,
   sample_rate: 1.0,
+  jobs: 10,
   provider: "synthetic",
   queue: "default",
   worker: "EvidenceJob"
@@ -32,6 +34,7 @@ OptionParser.new do |parser|
     options[:consecutive_windows] = value
   end
   parser.on("--sample-rate RATIO", Float, "Job wall-time sampling rate") { |value| options[:sample_rate] = value }
+  parser.on("--jobs COUNT", Integer, "Number of jobs to invoke concurrently") { |value| options[:jobs] = value }
   parser.on("--provider NAME", %w[synthetic gvltools], "Measurement provider (default: synthetic)") do |value|
     options[:provider] = value
   end
@@ -44,6 +47,24 @@ OptionParser.new do |parser|
 end.parse!
 
 raise ArgumentError, "--wait-deltas must contain at least one value" if options[:wait_deltas].empty?
+raise ArgumentError, "--jobs must be positive" unless options[:jobs].positive?
+
+def monotonic_time
+  Process.clock_gettime(Process::CLOCK_MONOTONIC)
+end
+
+def run_gvl_workload(seconds, threads)
+  deadline = monotonic_time + seconds
+  workers = threads.times.map do
+    Thread.new do
+      loop do
+        20_000.times { Integer.sqrt(123_456) }
+        break if monotonic_time >= deadline
+      end
+    end
+  end
+  workers.each(&:join)
+end
 
 if options[:provider] == "gvltools"
   require "gvltools"
@@ -73,6 +94,7 @@ end
 stats = ::Sidekiq::Ratomic::Stats.new
 reports = []
 config = ::Sidekiq::Config.new
+logger = Logger.new(File::NULL)
 monitor = ::Sidekiq::Ratomic.install!(
   config,
   probe: probe,
@@ -80,26 +102,31 @@ monitor = ::Sidekiq::Ratomic.install!(
   interval: options[:interval],
   threshold: options[:threshold],
   consecutive_windows: options[:consecutive_windows],
-  sample_rate: options[:sample_rate]
+  sample_rate: options[:sample_rate],
+  logger: logger
 ) { |report| reports << report }
 
-result = config.server_middleware.invoke(
-  Object.new,
-  { "class" => options[:worker] },
-  options[:queue]
-) { :completed }
+job_threads = options[:jobs].times.map do |index|
+  Thread.new do
+    config.server_middleware.invoke(
+      Object.new,
+      { "class" => options[:worker], "jid" => "demo-#{index}" },
+      options[:queue]
+    ) { :completed }
+  end
+end
+results = job_threads.map(&:value)
 
 if options[:provider] == "gvltools"
   previous = probe.snapshot
-  workers = options[:threads].times.map do
-    Thread.new do
-      3.times do
-        20_000.times { Integer.sqrt(123_456) }
-      end
-    end
+  options[:consecutive_windows].times do |index|
+    warn "gvltools window #{index + 1}/#{options[:consecutive_windows]}: running for #{options[:interval]}s"
+    run_gvl_workload(options[:interval], options[:threads])
+    current = probe.snapshot
+    contention = monitor.sample(previous, current)
+    warn "gvltools window #{index + 1}/#{options[:consecutive_windows]}: contention=#{contention.round(3)}"
+    previous = current
   end
-  workers.each(&:join)
-  monitor.sample(previous, probe.snapshot)
 else
   snapshots = wait_seconds.map { probe.snapshot }
   snapshots.each_cons(2) { |previous, current| monitor.sample(previous, current) }
@@ -110,7 +137,8 @@ puts JSON.pretty_generate(
   sidekiq_middleware_registered: config.server_middleware.entries.any? do |entry|
     entry.klass == ::Sidekiq::Ratomic::Middleware
   end,
-  job_result: result,
+  jobs_invoked: options[:jobs],
+  job_results: results,
   contention_per_window: monitor.history,
   sustained_contention_callbacks: reports.size,
   callback_contention: reports.first&.fetch(:contention),

@@ -1,14 +1,14 @@
 # Manual Smoke Test
 
-`sidekiq-ratomic` is an Ratomic-backed Sidekiq contention aggregation and
-sustained-signal layer that can consume measurements from existing GVL
-instrumentation providers.
+`sidekiq-ratomic` collects and aggregates Sidekiq GVL metrics with Ratomic. It
+can consume measurements from existing GVL instrumentation providers.
 
 This example runs a real Sidekiq server with the Ratomic middleware and a
 Redis-backed queue. Redis is provided by Docker Compose using
 `redis:8-alpine`.
 
-This is a monitoring smoke test only. `sidekiq-ratomic` does not implement
+This is a metrics-collection smoke test only. `sidekiq-ratomic` does not
+provide the underlying per-job GVL instrumentation and does not implement
 automatic concurrency tuning.
 
 The demo models GVL contention among Sidekiq's Ruby worker threads. It is
@@ -54,11 +54,44 @@ bundle exec ruby -Ilib ./examples/monitoring_demo.rb \
 ```
 
 The `gvltools` mode enables its global timer, uses the explicit `--threads`
-value as the processor count, runs a small CPU workload, and feeds the
-resulting cumulative nanosecond timer into `GvlToolsProbe`. In a Sidekiq server,
-pass the capsule instead so the probe reads that capsule's configured
-concurrency. Provider instrumentation has runtime overhead; use it on an
-appropriately scoped process and measure that overhead for your workload.
+value as the processor count, runs a CPU workload for each configured window,
+and feeds the resulting cumulative nanosecond timer into `GvlToolsProbe`. In a
+Sidekiq server, pass the capsule instead so the probe reads that capsule's
+configured concurrency. Provider instrumentation has runtime overhead; use it
+on an appropriately scoped process and measure that overhead for your workload.
+
+### Sampling Limitations
+
+The demo invokes a small concurrent batch controlled by `--jobs` (10 by
+default). This demonstrates that job, queue, worker, and wall-time metrics are
+recorded repeatedly, but even a small demo batch is not enough to establish a
+stable job-level workload profile. Providers that report job-scoped timings
+require many representative jobs before using the data for an application or
+Autotune decision. Use `--jobs 1` when you need the minimal single-job smoke
+test.
+
+The `gvltools` contention value is process-level: it is calculated from the
+global GVL wait-counter delta and the explicit processor count, independently
+of the single middleware job sample. `--windows 1` therefore produces one
+potentially noisy observation and is useful for a quick smoke test only. Use
+multiple sustained windows for meaningful monitoring, for example:
+
+```bash
+bundle exec ruby -Ilib ./examples/monitoring_demo.rb \
+  --provider gvltools \
+  --jobs 20 \
+  --threads 4 \
+  --interval 10 \
+  --threshold 0.3 \
+  --windows 6
+```
+
+In the `gvltools` demo mode, each CPU workload targets the configured interval,
+so a six-window run with `--interval 10` takes approximately 60 seconds. The
+demo reports each window's start and measured contention on stderr while it
+runs; the final JSON remains on stdout. The actual duration can vary with
+scheduler and machine load. Treat this mode as an integration and
+instrumentation demonstration, not as production calibration data.
 
 The output demonstrates middleware registration, job execution, contention
 calculation from known wait-time counters and thread count, one callback after
