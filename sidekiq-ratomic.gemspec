@@ -8,12 +8,12 @@ Gem::Specification.new do |spec|
   spec.authors = ["Ken C. Demanawa"]
   spec.email = ["kenneth.c.demanawa@gmail.com"]
 
-  spec.summary = "Optional GVL contention monitoring for Sidekiq using Ratomic"
+  spec.summary = "Collect and aggregate Sidekiq GVL metrics using Ratomic"
   spec.description =
-    "sidekiq-ratomic is an Ratomic-backed Sidekiq contention aggregation and " \
-    "sustained-signal layer that can consume measurements from existing GVL " \
-    "instrumentation providers. It collects Sidekiq job metrics and reports " \
-    "sustained GVL contention through an injectable timing probe."
+    "sidekiq-ratomic collects Sidekiq job, queue, worker, and GVL metrics with " \
+    "Ratomic. It aggregates measurements from existing GVL instrumentation " \
+    "providers and reports sustained contention through an injectable timing " \
+    "probe; it does not provide automatic Sidekiq concurrency tuning."
   spec.homepage = "https://github.com/kanutocd/sidekiq-ratomic"
   spec.license = "MIT"
   spec.required_ruby_version = ">= 4.0.0"

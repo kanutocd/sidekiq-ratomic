@@ -1,10 +1,10 @@
 # Sidekiq::Ratomic
 
-Optional GVL contention monitoring for Sidekiq using Ratomic.
+Collect and aggregate Sidekiq GVL metrics using Ratomic.
 
-Sidekiq::Ratomic is an Ratomic-backed Sidekiq contention aggregation and
-sustained-signal layer that can consume measurements from existing GVL
-instrumentation providers.
+Sidekiq::Ratomic is an Ratomic-backed Sidekiq metrics collector. It records
+job, queue, worker, and GVL metrics, aggregates provider measurements in
+process, and reports sustained contention through an application callback.
 
 ## Installation
 
@@ -32,12 +32,19 @@ end
 The plugin records active jobs, finished/succeeded/failed job counts, and
 sampled wall time with `Ratomic::Map`, then reports sustained contention after
 consecutive samples cross the configured threshold. It does not change
-Sidekiq concurrency or sleep inside job middleware. Dynamic tuning remains an
-application-level decision.
+Sidekiq concurrency or sleep inside job middleware.
 
-This gem does not implement automatic concurrency tuning. It measures and
-reports contention, but it does not dynamically resize processors or capsules,
-pause job fetching, or choose concurrency bounds automatically.
+This gem collects and reports metrics only. It does not dynamically resize
+processors or capsules, pause job fetching, or choose concurrency bounds.
+
+## Instrumentation Scope
+
+`sidekiq-ratomic` is not a replacement for a per-job GVL instrumentation
+provider. If an application only needs to export individual job timings with
+queue and job-class context, `gvl_metrics_middleware` is the more direct tool.
+This gem can consume measurements from that kind of provider and adds
+Ratomic-backed in-process aggregation, bounded metrics, and sustained
+contention callbacks.
 
 The monitoring target is GVL contention among Ruby threads in a Sidekiq
 process. It is useful for CPU-bound and mixed CPU/I/O workloads; I/O-heavy jobs
@@ -47,10 +54,15 @@ Ractors can execute in parallel. Processes using multiple Ractors require a
 Ractor-aware probe for meaningful per-Ractor measurements.
 
 The probe is intentionally injected because GVL timing providers have different
-APIs and availability across Ruby versions. Ratomic is the aggregation and
-reporting layer, not the GVL instrumentation source. This lets the gem consume
-measurements from an existing provider without making one instrumentation
-implementation a mandatory dependency.
+APIs and availability across Ruby versions. Ratomic is the collection,
+aggregation, and reporting layer, not the GVL instrumentation source. This lets
+the gem consume measurements from an existing provider without making one
+instrumentation implementation a mandatory dependency.
+
+Contention decisions should use sustained windows rather than a small demo
+batch. Job-scoped providers need many representative jobs to establish a stable
+profile, and the process-level `gvltools` signal is independent of the
+middleware's sampled job metrics.
 
 The repository includes Shopify's `gvltools` gem in its development `Gemfile`
 so the optional provider can be exercised locally. Applications using the
