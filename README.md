@@ -41,6 +41,21 @@ bin/setup
 bundle exec rake
 ```
 
+## Integration Testing
+
+The default test suite does not require Redis. The Redis-backed Sidekiq
+subprocess test is opt-in and uses the Redis service defined in `compose.yaml`:
+
+```bash
+docker compose up -d --wait redis
+SIDEKIQ_RATOMIC_REDIS=1 \
+  REDIS_URL=redis://127.0.0.1:6379/15 \
+  bundle exec ruby -Itest test/integration/test_sidekiq_redis.rb
+docker compose down
+```
+
+For a manual smoke test, see [`examples/README.md`](examples/README.md).
+
 ## Contributing
 
 Bug reports and pull requests are welcome at
