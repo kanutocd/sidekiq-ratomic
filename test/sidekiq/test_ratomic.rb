@@ -3,6 +3,7 @@
 require "test_helper"
 
 module Sidekiq
+  # rubocop:disable Metrics/ClassLength
   class TestRatomic < Minitest::Test
     def test_that_it_has_a_version_number
       refute_nil ::Sidekiq::Ratomic::VERSION
@@ -17,6 +18,75 @@ module Sidekiq
 
       assert_equal 1, stats.get("jobs")
       assert_equal({ "jobs" => 1, "active" => 3 }, stats.snapshot)
+    end
+
+    def test_stats_bounds_retained_metric_keys
+      stats = ::Sidekiq::Ratomic::Stats.new(max_keys: 1)
+
+      assert_equal 1, stats.increment("first")
+      assert_nil stats.increment("second")
+      assert_equal({ "first" => 1 }, stats.snapshot)
+    end
+
+    def test_probe_snapshot_validates_measurement_shape
+      snapshot = ::Sidekiq::Ratomic::Probe::Snapshot.new(wait_seconds: 1, threads: 2)
+
+      assert_equal 1.0, snapshot.wait_seconds
+      assert_equal 2, snapshot.threads
+      assert_raises(ArgumentError) { ::Sidekiq::Ratomic::Probe::Snapshot.new(wait_seconds: Float::NAN, threads: 2) }
+      assert_raises(ArgumentError) { ::Sidekiq::Ratomic::Probe::Snapshot.new(wait_seconds: 0, threads: 0) }
+    end
+
+    def test_probe_contention_clamps_and_handles_single_thread
+      probe = ::Sidekiq::Ratomic::Probe.new
+      previous = ::Sidekiq::Ratomic::Probe::Snapshot.new(wait_seconds: 2, threads: 1)
+      current = ::Sidekiq::Ratomic::Probe::Snapshot.new(wait_seconds: 4, threads: 1)
+
+      assert_equal 1.0, probe.contention(previous, current, 1)
+      assert_equal 0.0, probe.contention(current, previous, 1)
+      assert_raises(ArgumentError) { probe.contention(previous, current, 0) }
+    end
+
+    def test_provider_probe_converts_cumulative_nanoseconds
+      provider = Struct.new(:wait, :threads).new(2_000_000_000, 4)
+      probe = ::Sidekiq::Ratomic::ProviderProbe.new(
+        provider: provider,
+        wait_reader: :wait,
+        thread_reader: :threads,
+        wait_unit: :nanoseconds
+      )
+
+      snapshot = probe.snapshot
+
+      assert_in_delta 2.0, snapshot.wait_seconds
+      assert_equal 4, snapshot.threads
+    end
+
+    def test_gvltools_probe_reads_global_timer_and_waiting_threads
+      timer = Module.new
+      timer.define_singleton_method(:monotonic_time) { 3_000_000_000 }
+      waiting_threads = Module.new
+      waiting_threads.define_singleton_method(:count) { 3 }
+      provider = Module.new
+      provider.const_set(:GlobalTimer, timer)
+      provider.const_set(:WaitingThreads, waiting_threads)
+
+      snapshot = ::Sidekiq::Ratomic::GvlToolsProbe.new(provider: provider).snapshot
+
+      assert_in_delta 3.0, snapshot.wait_seconds
+      assert_equal 4, snapshot.threads
+    end
+
+    def test_gvl_metrics_callback_aggregates_provider_payload
+      stats = ::Sidekiq::Ratomic::Stats.new
+      callback = ::Sidekiq::Ratomic::GvlMetricsCallback.new(stats: stats)
+
+      callback.call(10_000, 7_000, 2_000, 1_000, queue: "cpu", job_class: "CpuJob")
+
+      assert_equal 1, stats.get("gvl.provider.samples")
+      assert_in_delta 0.000001, stats.get("gvl.provider.wait_seconds")
+      assert_equal "cpu", stats.get("gvl.provider.last_queue")
+      assert_equal "CpuJob", stats.get("gvl.provider.last_job_class")
     end
 
     def test_ratomic_map_is_shared_across_threads
@@ -45,6 +115,7 @@ module Sidekiq
       assert_equal 1, map["ractor_updates"]
     end
 
+    # rubocop:disable Metrics/AbcSize, Metrics/MethodLength
     def test_middleware_tracks_active_and_sampled_duration
       stats = ::Sidekiq::Ratomic::Stats.new
       middleware = ::Sidekiq::Ratomic::Middleware.new(stats: stats, sample_rate: 1.0)
@@ -54,8 +125,27 @@ module Sidekiq
       assert_equal 0, stats.get("jobs.active")
       assert_equal 0, stats.get("queues.default.active")
       assert_equal 1, stats.get("jobs.completed")
+      assert_equal 1, stats.get("jobs.finished")
+      assert_equal 1, stats.get("jobs.succeeded")
+      assert_nil stats.get("jobs.failed")
+      assert_equal 1, stats.get("jobs.sampled")
       assert_operator stats.get("jobs.wall_time_ns"), :>=, 0
       assert_operator stats.get("workers.ExampleJob.wall_time_ns"), :>=, 0
+    end
+    # rubocop:enable Metrics/AbcSize, Metrics/MethodLength
+
+    def test_middleware_counts_failed_jobs_without_swallowing_error
+      stats = ::Sidekiq::Ratomic::Stats.new
+      middleware = ::Sidekiq::Ratomic::Middleware.new(stats: stats, sample_rate: 0.0)
+
+      assert_raises(RuntimeError) do
+        middleware.call(Object.new, { "class" => "ExampleJob" }, "default") { raise "failure" }
+      end
+
+      assert_equal 1, stats.get("jobs.finished")
+      assert_nil stats.get("jobs.succeeded")
+      assert_equal 1, stats.get("jobs.failed")
+      assert_nil stats.get("jobs.completed")
     end
 
     # rubocop:disable Metrics/AbcSize, Metrics/MethodLength
@@ -81,6 +171,62 @@ module Sidekiq
       assert_equal 1, reports.size
       assert_in_delta 0.4, reports.first[:contention], 0.0001
       assert_in_delta 0.4, stats.get("gvl.contention"), 0.0001
+    end
+
+    def test_monitor_recovers_and_reports_a_later_contention_episode
+      stats = ::Sidekiq::Ratomic::Stats.new
+      reports = []
+      monitor = ::Sidekiq::Ratomic::Monitor.new(
+        stats: stats,
+        probe: FakeProbe.new([0.0]),
+        interval: 1,
+        threshold: 0.3,
+        consecutive_windows: 1
+      ) { |report| reports << report }
+
+      base = ::Sidekiq::Ratomic::Probe::Snapshot.new(wait_seconds: 0, threads: 2)
+      high = ::Sidekiq::Ratomic::Probe::Snapshot.new(wait_seconds: 1, threads: 2)
+      low = ::Sidekiq::Ratomic::Probe::Snapshot.new(wait_seconds: 1, threads: 2)
+      monitor.sample(base, high)
+      monitor.sample(high, low)
+      monitor.sample(low, ::Sidekiq::Ratomic::Probe::Snapshot.new(wait_seconds: 2, threads: 2))
+
+      assert_equal 2, reports.size
+    end
+
+    def test_monitor_callback_failure_does_not_escape_sampling
+      stats = ::Sidekiq::Ratomic::Stats.new
+      logger = FakeLogger.new
+      monitor = ::Sidekiq::Ratomic::Monitor.new(
+        stats: stats,
+        probe: FakeProbe.new([0.0]),
+        interval: 1,
+        threshold: 0.3,
+        consecutive_windows: 1,
+        logger: logger
+      ) { raise "callback failure" }
+
+      base = ::Sidekiq::Ratomic::Probe::Snapshot.new(wait_seconds: 0, threads: 2)
+      high = ::Sidekiq::Ratomic::Probe::Snapshot.new(wait_seconds: 1, threads: 2)
+
+      assert_equal 1.0, monitor.sample(base, high)
+      assert_equal 1, logger.errors.size
+    end
+
+    def test_monitor_stops_without_timeout_thread_leak
+      monitor = ::Sidekiq::Ratomic::Monitor.new(
+        stats: ::Sidekiq::Ratomic::Stats.new,
+        probe: FakeProbe.new([0.0]),
+        interval: 60,
+        threshold: 0.3,
+        consecutive_windows: 1
+      )
+
+      monitor.start
+      assert monitor.running?
+      monitor.stop
+
+      refute monitor.running?
     end
     # rubocop:enable Metrics/AbcSize, Metrics/MethodLength
 
@@ -129,5 +275,22 @@ module Sidekiq
         @events[event] = block
       end
     end
+
+    class FakeLogger
+      attr_reader :errors
+
+      def initialize
+        @errors = []
+      end
+
+      def error(message)
+        @errors << message
+      end
+
+      def warn(_message)
+        nil
+      end
+    end
   end
+  # rubocop:enable Metrics/ClassLength
 end
