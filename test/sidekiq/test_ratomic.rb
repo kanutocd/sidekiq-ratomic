@@ -19,6 +19,32 @@ module Sidekiq
       assert_equal({ "jobs" => 1, "active" => 3 }, stats.snapshot)
     end
 
+    def test_ratomic_map_is_shared_across_threads
+      map = ::Ratomic::Map.new
+      threads = 4.times.map do
+        Thread.new do
+          100.times { map.increment("thread_updates") }
+        end
+      end
+
+      threads.each(&:join)
+
+      assert_equal 400, map["thread_updates"]
+    end
+
+    def test_ratomic_map_is_shareable_with_a_ractor
+      map = ::Ratomic::Map.new
+
+      assert Ractor.shareable?(map)
+
+      ractor = Ractor.new(map) do |shared_map|
+        shared_map.increment("ractor_updates")
+      end
+      ractor.join
+
+      assert_equal 1, map["ractor_updates"]
+    end
+
     def test_middleware_tracks_active_and_sampled_duration
       stats = ::Sidekiq::Ratomic::Stats.new
       middleware = ::Sidekiq::Ratomic::Middleware.new(stats: stats, sample_rate: 1.0)

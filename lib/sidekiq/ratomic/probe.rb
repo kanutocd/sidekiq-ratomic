@@ -2,7 +2,8 @@
 
 module Sidekiq
   module Ratomic
-    # Adapter contract for a GVL timing implementation.
+    # Adapter contract for thread-level GVL timing within a Sidekiq process.
+    # Multi-Ractor applications need a probe with Ractor-aware measurements.
     class Probe
       Snapshot = Struct.new(:wait_seconds, :threads, keyword_init: true)
 

@@ -5,7 +5,12 @@ Redis-backed queue. Redis is provided by Docker Compose using
 `redis:8-alpine`.
 
 This is a monitoring smoke test only. `sidekiq-ratomic` does not implement
-automatic concurrency tuning or Sidekiq's central "Autotune" goal.
+automatic concurrency tuning.
+
+The demo models GVL contention among Sidekiq's Ruby worker threads. It is
+relevant to CPU-bound and mixed CPU/I/O workloads, and I/O-heavy jobs can also
+be affected when they reacquire the GVL. It does not measure contention between
+Ractors; multi-Ractor applications need a Ractor-aware probe.
 
 To see deterministic evidence for the monitor and middleware behavior without
 Redis, run:
@@ -39,6 +44,11 @@ calculation from known wait-time counters and thread count, one callback after
 sustained contention, and Ratomic-backed job, queue, worker, and GVL metrics.
 The Redis subprocess test below separately demonstrates a real Sidekiq process
 fetching and executing a job through the installed middleware.
+
+The metric store uses `Ratomic::Map`. Thread and Ractor shareability checks for
+the map are covered by the regular test suite; the Ruby `Stats` wrapper itself
+is not claimed to be Ractor-shareable because it uses a Ruby mutex for
+metric-key bookkeeping.
 
 Start Redis:
 

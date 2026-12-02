@@ -28,9 +28,28 @@ reports sustained contention after consecutive samples cross the configured
 threshold. It does not change Sidekiq concurrency or sleep inside job
 middleware. Dynamic tuning remains an application-level decision.
 
+This gem does not implement automatic concurrency tuning. It measures and
+reports contention, but it does not dynamically resize processors or capsules,
+pause job fetching, or choose concurrency bounds automatically.
+
+The monitoring target is GVL contention among Ruby threads in a Sidekiq
+process. It is useful for CPU-bound and mixed CPU/I/O workloads; I/O-heavy jobs
+can also experience latency while reacquiring the GVL. It is not a Ractor-level
+monitor: threads within one Ractor share that Ractor's GVL, while separate
+Ractors can execute in parallel. Processes using multiple Ractors require a
+Ractor-aware probe for meaningful per-Ractor measurements.
+
 The probe is intentionally injected because GVL timing providers have different
 APIs and availability across Ruby versions. Ratomic is the aggregation and
 reporting layer, not the GVL instrumentation source.
+
+## Concurrent Metrics
+
+This gem uses `Ratomic::Map` as its concurrent metrics store.
+The test suite verifies that a map can be updated by multiple Ruby threads and
+shared with a Ractor. The `Stats` wrapper adds a Ruby mutex for key tracking, so
+the Ractor-shareability guarantee applies to `Ratomic::Map`, not automatically
+to a `Sidekiq::Ratomic::Stats` instance.
 
 ## Development
 
