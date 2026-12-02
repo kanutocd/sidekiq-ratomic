@@ -29,10 +29,11 @@ Sidekiq.configure_server do |config|
 end
 ```
 
-The plugin records active jobs and sampled wall time with `Ratomic::Map`, and
-reports sustained contention after consecutive samples cross the configured
-threshold. It does not change Sidekiq concurrency or sleep inside job
-middleware. Dynamic tuning remains an application-level decision.
+The plugin records active jobs, finished/succeeded/failed job counts, and
+sampled wall time with `Ratomic::Map`, then reports sustained contention after
+consecutive samples cross the configured threshold. It does not change
+Sidekiq concurrency or sleep inside job middleware. Dynamic tuning remains an
+application-level decision.
 
 This gem does not implement automatic concurrency tuning. It measures and
 reports contention, but it does not dynamically resize processors or capsules,
@@ -50,6 +51,18 @@ APIs and availability across Ruby versions. Ratomic is the aggregation and
 reporting layer, not the GVL instrumentation source. This lets the gem consume
 measurements from an existing provider without making one instrumentation
 implementation a mandatory dependency.
+
+The repository includes Shopify's `gvltools` gem in its development `Gemfile`
+so the optional provider can be exercised locally. Applications using the
+published gem must add `gvltools` to their own bundle when using
+`GvlToolsProbe`; it is not a runtime dependency of `sidekiq-ratomic`. The
+optional `GvlToolsProbe` adapts Shopify's `gvltools` global wait timer and
+waiting-thread counter. Its default thread estimate is waiting threads plus the
+currently running thread; applications with a better process-specific count can
+pass `thread_reader:`. `GvlTimingProbe` accepts application-specific readers for
+other providers, and `GvlMetricsCallback` aggregates callback payloads from
+gvl_metrics_middleware-like instrumentation. These integrations are optional;
+the base gem does not require any of those providers.
 
 ## Concurrent Metrics
 

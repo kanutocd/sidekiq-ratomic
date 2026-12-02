@@ -43,9 +43,26 @@ Use `--help` to see all options. `--wait-deltas` values are synthetic input
 for the demo; they make the contention calculation reproducible and are not a
 replacement for a production GVL timing provider.
 
+The demo can also use Shopify's optional `gvltools` provider. This repository
+already includes `gvltools` in its development `Gemfile`; applications using
+the published gem should add it to their own bundle when they want to use
+`GvlToolsProbe`:
+
+```bash
+bundle exec ruby -Ilib ./examples/monitoring_demo.rb \
+  --provider gvltools --threads 4 --threshold 0.1 --windows 1
+```
+
+The `gvltools` mode enables its global timer and waiting-thread instrumentation,
+runs a small CPU workload, and feeds the resulting cumulative nanosecond timer
+into `GvlToolsProbe`. Provider instrumentation has runtime overhead; use it on
+an appropriately scoped process and measure that overhead for your workload.
+
 The output demonstrates middleware registration, job execution, contention
 calculation from known wait-time counters and thread count, one callback after
 sustained contention, and Ratomic-backed job, queue, worker, and GVL metrics.
+Job metrics distinguish `jobs.finished`, `jobs.succeeded`, and `jobs.failed`;
+the older `jobs.completed` counter remains a successful-job compatibility alias.
 The Redis subprocess test below separately demonstrates a real Sidekiq process
 fetching and executing a job through the installed middleware.
 
