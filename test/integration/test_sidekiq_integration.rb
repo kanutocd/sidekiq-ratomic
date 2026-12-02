@@ -4,6 +4,7 @@ require "test_helper"
 
 module Sidekiq
   class TestSidekiqIntegration < Minitest::Test
+    # rubocop:disable Metrics/AbcSize, Metrics/MethodLength
     def test_install_registers_and_executes_real_sidekiq_middleware_chain
       config = ::Sidekiq::Config.new
       stats = ::Sidekiq::Ratomic::Stats.new
@@ -28,5 +29,6 @@ module Sidekiq
       assert_equal 1, stats.get("jobs.completed")
       assert_operator stats.get("workers.IntegrationJob.wall_time_ns"), :>=, 0
     end
+    # rubocop:enable Metrics/AbcSize, Metrics/MethodLength
   end
 end
