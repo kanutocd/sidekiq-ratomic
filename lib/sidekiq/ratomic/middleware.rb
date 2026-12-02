@@ -2,7 +2,7 @@
 
 module Sidekiq
   module Ratomic
-    # Collects low-overhead job activity and sampled wall-time metrics.
+    # Collects job activity and sampled wall-time metrics.
     class Middleware
       include ::Sidekiq::ServerMiddleware if defined?(::Sidekiq::ServerMiddleware)
 
@@ -22,18 +22,24 @@ module Sidekiq
         queue_key = queue.to_s
         sampled = @random.rand < @sample_rate
         started_at = monotonic_time if sampled
+        succeeded = false
 
         @stats.increment("jobs.active")
         @stats.increment("queues.#{queue_key}.active")
-        yield
+        result = yield
+        succeeded = true
+        result
       ensure
         @stats.decrement("jobs.active")
-        @stats.decrement("queues.#{queue_key}.active") if queue_key
+        @stats.decrement("queues.#{queue_key}.active")
+        @stats.increment("jobs.finished")
+        @stats.increment(succeeded ? "jobs.succeeded" : "jobs.failed")
+        @stats.increment("jobs.completed") if succeeded
 
         if sampled && started_at
           elapsed_ns = ((monotonic_time - started_at) * 1_000_000_000).to_i
           worker_key = job.fetch("class", "unknown").to_s
-          @stats.increment("jobs.completed")
+          @stats.increment("jobs.sampled")
           @stats.increment("jobs.wall_time_ns", elapsed_ns)
           @stats.increment("workers.#{worker_key}.wall_time_ns", elapsed_ns)
         end
