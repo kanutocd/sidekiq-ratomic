@@ -53,10 +53,12 @@ bundle exec ruby -Ilib ./examples/monitoring_demo.rb \
   --provider gvltools --threads 4 --threshold 0.1 --windows 1
 ```
 
-The `gvltools` mode enables its global timer and waiting-thread instrumentation,
-runs a small CPU workload, and feeds the resulting cumulative nanosecond timer
-into `GvlToolsProbe`. Provider instrumentation has runtime overhead; use it on
-an appropriately scoped process and measure that overhead for your workload.
+The `gvltools` mode enables its global timer, uses the explicit `--threads`
+value as the processor count, runs a small CPU workload, and feeds the
+resulting cumulative nanosecond timer into `GvlToolsProbe`. In a Sidekiq server,
+pass the capsule instead so the probe reads that capsule's configured
+concurrency. Provider instrumentation has runtime overhead; use it on an
+appropriately scoped process and measure that overhead for your workload.
 
 The output demonstrates middleware registration, job execution, contention
 calculation from known wait-time counters and thread count, one callback after

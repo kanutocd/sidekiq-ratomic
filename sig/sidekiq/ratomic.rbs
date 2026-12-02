@@ -29,7 +29,7 @@ module Sidekiq
     end
 
     class GvlToolsProbe < ProviderProbe
-      def initialize: (?provider: untyped, ?thread_reader: (untyped) -> Numeric | Symbol) -> void
+      def initialize: (?provider: untyped, ?capsule: untyped, ?processor_count: Numeric | (() -> Numeric)) -> void
     end
 
     class GvlTimingProbe < ProviderProbe

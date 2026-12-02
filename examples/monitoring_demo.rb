@@ -48,8 +48,7 @@ raise ArgumentError, "--wait-deltas must contain at least one value" if options[
 if options[:provider] == "gvltools"
   require "gvltools"
   GVLTools::GlobalTimer.enable if GVLTools::GlobalTimer.respond_to?(:enable)
-  GVLTools::WaitingThreads.enable if GVLTools::WaitingThreads.respond_to?(:enable)
-  probe = ::Sidekiq::Ratomic::GvlToolsProbe.new
+  probe = ::Sidekiq::Ratomic::GvlToolsProbe.new(processor_count: options[:threads])
 else
   wait_seconds = [0.0]
   options[:wait_deltas].each { |delta| wait_seconds << wait_seconds.last + delta }

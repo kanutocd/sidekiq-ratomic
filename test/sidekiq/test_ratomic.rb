@@ -62,19 +62,33 @@ module Sidekiq
       assert_equal 4, snapshot.threads
     end
 
-    def test_gvltools_probe_reads_global_timer_and_waiting_threads
+    def test_gvltools_probe_reads_global_timer_and_explicit_processor_count
       timer = Module.new
       timer.define_singleton_method(:monotonic_time) { 3_000_000_000 }
-      waiting_threads = Module.new
-      waiting_threads.define_singleton_method(:count) { 3 }
       provider = Module.new
       provider.const_set(:GlobalTimer, timer)
-      provider.const_set(:WaitingThreads, waiting_threads)
 
-      snapshot = ::Sidekiq::Ratomic::GvlToolsProbe.new(provider: provider).snapshot
+      snapshot = ::Sidekiq::Ratomic::GvlToolsProbe.new(provider: provider, processor_count: 4).snapshot
 
       assert_in_delta 3.0, snapshot.wait_seconds
       assert_equal 4, snapshot.threads
+    end
+
+    def test_gvltools_probe_reads_processor_count_from_capsule
+      timer = Module.new
+      timer.define_singleton_method(:monotonic_time) { 0 }
+      provider = Module.new
+      provider.const_set(:GlobalTimer, timer)
+      capsule = Struct.new(:concurrency).new(6)
+
+      snapshot = ::Sidekiq::Ratomic::GvlToolsProbe.new(provider: provider, capsule: capsule).snapshot
+
+      assert_equal 6, snapshot.threads
+    end
+
+    def test_gvltools_probe_requires_explicit_processor_count
+      provider = Module.new
+      assert_raises(ArgumentError) { ::Sidekiq::Ratomic::GvlToolsProbe.new(provider: provider) }
     end
 
     def test_gvl_metrics_callback_aggregates_provider_payload

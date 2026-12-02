@@ -4,22 +4,35 @@ module Sidekiq
   module Ratomic
     # Adapter for Shopify's optional gvltools gem.
     class GvlToolsProbe < ProviderProbe
-      # rubocop:disable Metrics/MethodLength
-      def initialize(provider: nil, thread_reader: nil)
-        provider ||= defined?(::GVLTools) ? ::GVLTools : nil
-        raise LoadError, "gvltools is required for GvlToolsProbe" unless provider
+      def initialize(provider: nil, capsule: nil, processor_count: nil)
+        provider = resolve_provider(provider)
+        processor_count = resolve_processor_count(capsule, processor_count)
 
-        thread_reader ||= lambda do |gvltools|
-          gvltools.const_get(:WaitingThreads).count + 1
-        end
         super(
           provider: provider,
           wait_reader: ->(gvltools) { gvltools.const_get(:GlobalTimer).monotonic_time },
-          thread_reader: thread_reader,
+          thread_reader: ->(_gvltools) { processor_count.respond_to?(:call) ? processor_count.call : processor_count },
           wait_unit: :nanoseconds
         )
       end
-      # rubocop:enable Metrics/MethodLength
+
+      private
+
+      def resolve_provider(provider)
+        provider ||= defined?(::GVLTools) ? ::GVLTools : nil
+        raise LoadError, "gvltools is required for GvlToolsProbe" unless provider
+
+        provider
+      end
+
+      def resolve_processor_count(capsule, processor_count)
+        raise ArgumentError, "provide capsule or processor_count, not both" if capsule && processor_count
+        return -> { capsule.concurrency } if capsule
+
+        raise ArgumentError, "processor_count or capsule is required" unless processor_count
+
+        processor_count
+      end
     end
 
     # Adapter for timing providers with application-specific APIs.

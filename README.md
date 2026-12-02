@@ -57,12 +57,13 @@ so the optional provider can be exercised locally. Applications using the
 published gem must add `gvltools` to their own bundle when using
 `GvlToolsProbe`; it is not a runtime dependency of `sidekiq-ratomic`. The
 optional `GvlToolsProbe` adapts Shopify's `gvltools` global wait timer and
-waiting-thread counter. Its default thread estimate is waiting threads plus the
-currently running thread; applications with a better process-specific count can
-pass `thread_reader:`. `GvlTimingProbe` accepts application-specific readers for
-other providers, and `GvlMetricsCallback` aggregates callback payloads from
-gvl_metrics_middleware-like instrumentation. These integrations are optional;
-the base gem does not require any of those providers.
+requires an explicit `processor_count:` or Sidekiq `capsule:`. With a capsule,
+the probe reads `capsule.concurrency`, keeping the contention denominator tied
+to that capsule's configured processor count. `GvlTimingProbe` accepts
+application-specific readers for other providers, and `GvlMetricsCallback`
+aggregates callback payloads from gvl_metrics_middleware-like instrumentation.
+These integrations are optional; the base gem does not require any of those
+providers.
 
 ## Concurrent Metrics
 
