@@ -6,10 +6,10 @@ module Sidekiq
     end
 
     class Stats
-      def initialize: () -> void
-      def increment: (String key, ?Integer by) -> Integer
-      def decrement: (String key, ?Integer by) -> Integer
-      def set: (String key, Numeric value) -> Numeric
+      def initialize: (?max_keys: Integer) -> void
+      def increment: (String key, ?Numeric by) -> Numeric?
+      def decrement: (String key, ?Numeric by) -> Numeric?
+      def set: (String key, Numeric value) -> Numeric?
       def get: (String key) -> Numeric?
       def snapshot: () -> Hash[String, Numeric?]
     end
@@ -24,8 +24,25 @@ module Sidekiq
       def contention: (Snapshot previous, Snapshot current, Numeric interval) -> Float
     end
 
+    class ProviderProbe < Probe
+      def initialize: (provider: untyped, wait_reader: (untyped) -> Numeric | Symbol, thread_reader: (untyped) -> Numeric | Symbol, ?wait_unit: Symbol) -> void
+    end
+
+    class GvlToolsProbe < ProviderProbe
+      def initialize: (?provider: untyped, ?thread_reader: (untyped) -> Numeric | Symbol) -> void
+    end
+
+    class GvlTimingProbe < ProviderProbe
+      def initialize: (provider: untyped, wait_reader: (untyped) -> Numeric | Symbol, thread_reader: (untyped) -> Numeric | Symbol, ?wait_unit: Symbol) -> void
+    end
+
+    class GvlMetricsCallback
+      def initialize: (stats: Stats, ?wait_unit: Symbol) -> void
+      def call: (Numeric total, Numeric running, Numeric io_wait, Numeric gvl_wait, ?Hash[Symbol, untyped] options) -> untyped
+    end
+
     class Middleware
-      def initialize: (?Hash[Symbol, untyped] options, ?stats: Stats, ?sample_rate: Float) -> void
+      def initialize: (?Hash[Symbol, untyped] options, ?stats: Stats, ?sample_rate: Float, ?random: untyped) -> void
       def call: (untyped worker, Hash[String, untyped] job, String queue) { () -> untyped } -> untyped
     end
 
@@ -34,9 +51,10 @@ module Sidekiq
       def initialize: (stats: Stats, probe: Probe, interval: Numeric, threshold: Float, consecutive_windows: Integer, ?logger: untyped) { (Hash[Symbol, untyped]) -> void } -> void
       def start: () -> self
       def stop: () -> self
+      def running?: () -> bool
       def sample: (Probe::Snapshot previous, Probe::Snapshot current) -> Float
     end
 
-    def self.install!: (untyped config, probe: Probe, ?interval: Numeric, ?threshold: Float, ?consecutive_windows: Integer, ?sample_rate: Float, ?stats: Stats, ?logger: untyped) { (Hash[Symbol, untyped]) -> void } -> Monitor
+    def self.install!: (untyped config, probe: Probe, ?interval: Numeric, ?threshold: Float, ?consecutive_windows: Integer, ?sample_rate: Float, ?stats: Stats, ?logger: untyped, ?random: untyped) { (Hash[Symbol, untyped]) -> void } -> Monitor
   end
 end
